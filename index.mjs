@@ -57,6 +57,17 @@ const FEATURED_MODELS = [
     cost: { input: 0.15, output: 0.5, cacheRead: 0.03, cacheWrite: 0 },
   },
   {
+    id: "zai/glm-5.4",
+    name: "GLM 5.4",
+    context: 1_048_576,
+    output: 262_144,
+    temperature: true,
+    reasoning: true,
+    efforts: ["low", "high", "max"],
+    modalities: { input: ["text", "image"], output: ["text"] },
+    cost: { input: 1.2, output: 4, cacheRead: 0.22, cacheWrite: 0 },
+  },
+  {
     id: "deepseek/deepseek-v4.1-flash",
     name: "DeepSeek V4.1 Flash",
     context: 1_048_576,

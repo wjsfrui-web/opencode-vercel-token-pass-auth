@@ -1,6 +1,6 @@
 {
   "name": "opencode-vercel-token-pass-auth",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Magpie and OpenCode provider plugin for Vercel Token Pass via OpenResponses (/v1/responses) and /v1/credits usage tracking",
   "type": "module",
   "main": "./opencode.mjs",
@@ -27,11 +27,11 @@
   "license": "MIT",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/prnake/opencode-vercel-token-pass-auth.git"
+    "url": "git+https://github.com/wjsfrui-web/opencode-vercel-token-pass-auth.git"
   },
-  "homepage": "https://github.com/prnake/opencode-vercel-token-pass-auth#readme",
+  "homepage": "https://github.com/wjsfrui-web/opencode-vercel-token-pass-auth#readme",
   "bugs": {
-    "url": "https://github.com/prnake/opencode-vercel-token-pass-auth/issues"
+    "url": "https://github.com/wjsfrui-web/opencode-vercel-token-pass-auth/issues"
   },
   "scripts": {
     "test": "bun test"

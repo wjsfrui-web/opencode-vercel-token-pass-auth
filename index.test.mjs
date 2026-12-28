@@ -240,7 +240,7 @@ describe("prepareRequest", () => {
 })
 
 describe("VercelTokenPassAuthPlugin", () => {
-  test("config registers all 8 featured models on OpenResponses (@ai-sdk/openai)", async () => {
+  test("config registers all 9 featured models on OpenResponses (@ai-sdk/openai)", async () => {
     const plugin = await VercelTokenPassAuthPlugin({}, { baseURL: "https://mock.vercel.test" })
     const cfg = {}
     await plugin.config(cfg)
@@ -249,7 +249,8 @@ describe("VercelTokenPassAuthPlugin", () => {
     expect(p.name).toBe("Vercel Token Pass")
     expect(p.npm).toBe("@ai-sdk/openai")
     expect(p.api).toBe("https://mock.vercel.test/v1")
-    expect(Object.keys(p.models)).toHaveLength(8)
+    expect(Object.keys(p.models)).toHaveLength(9)
+    expect(p.models["zai/glm-5.4"]).toBeDefined()
     for (const [id, model] of Object.entries(p.models)) {
       expect(id.endsWith("-fast")).toBe(false)
       expect(model.provider.npm).toBe("@ai-sdk/openai")
@@ -285,7 +286,15 @@ describe("VercelTokenPassAuthPlugin", () => {
     const plugin = await VercelTokenPassAuthPlugin({}, { baseURL: "https://mock.vercel.test/v1", fetch: mockFetch })
     const models = await plugin.auth.models(async () => ({ type: "api", key: "vck_test" }))
 
-    expect(Object.keys(models)).toHaveLength(8)
+    expect(Object.keys(models)).toHaveLength(9)
+    expect(models["zai/glm-5.4"]).toBeDefined()
+    expect(models["zai/glm-5.4"].modalities).toBeUndefined()
+    expect(models["zai/glm-5.4"].capabilities.input.image).toBe(true)
+    expect(models["zai/glm-5.4"].variants).toEqual({
+      low: { reasoningEffort: "low" },
+      high: { reasoningEffort: "high" },
+      max: { reasoningEffort: "max" },
+    })
     expect(models["zai/glm-5.3-fast"]).toBeUndefined()
     expect(models["anthropic/claude-opus-5"]).toBeUndefined()
     expect(models["zai/glm-5.3"].name).toBe("GLM 5.3 Live")
