@@ -237,6 +237,69 @@ describe("prepareRequest", () => {
     )
     expect(prepared.body).toBe(raw)
   })
+
+  test("maps x-magpie-effort header into OpenResponses reasoning.effort and strips the header", async () => {
+    const prepared = await _test.prepareRequest(
+      "https://ai-gateway.vercel.sh/v1/responses",
+      {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-magpie-effort": "high" },
+        body: JSON.stringify({ model: "zai/glm-5.4", input: "hi", reasoning: { summary: "auto" } }),
+      },
+      "vck_test",
+      { strictTokenPass: true },
+    )
+    expect(prepared.headers.get("x-magpie-effort")).toBeNull()
+    const body = JSON.parse(prepared.body)
+    expect(body.reasoning).toEqual({ summary: "auto", effort: "high" })
+    expect(body.providerOptions.gateway.only).toEqual(["token-pass"])
+  })
+
+  test("merges Request headers with init headers and reads body from Request", async () => {
+    const req = new Request("https://ai-gateway.vercel.sh/v1/responses", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-magpie-effort": "low" },
+      body: JSON.stringify({ model: "zai/glm-5.4", input: "hi" }),
+    })
+    const prepared = await _test.prepareRequest(
+      req,
+      { headers: { "x-custom": "1" } },
+      "vck_test",
+      { strictTokenPass: true },
+    )
+    expect(prepared.headers.get("x-custom")).toBe("1")
+    expect(prepared.headers.get("x-magpie-effort")).toBeNull()
+    expect(prepared.headers.get("authorization")).toBe("Bearer vck_test")
+    const body = JSON.parse(prepared.body)
+    expect(body.reasoning).toEqual({ effort: "low" })
+    expect(body.providerOptions.gateway.only).toEqual(["token-pass"])
+  })
+
+  test("enforces strict routing even when content-type is missing and keeps list prices", () => {
+    const preparedSync = _test.extractEfforts(
+      { reasoning_options: [{ type: "toggle" }, { type: "effort", values: ["none", "low", "high", "max"] }] },
+      ["low"],
+    )
+    expect(preparedSync).toEqual(["none", "low", "high", "max"])
+
+    const merged = _test.mergeCatalogEntry(_test.FEATURED_MODELS.find((m) => m.id === "zai/glm-5.4"), {
+      pricing: { input: "0.0000014", output: "0.0000044" },
+      reasoning_options: [{ type: "effort", values: ["low", "high"] }],
+    })
+    expect(merged.cost).toEqual({ input: 1.2, output: 4, cacheRead: 0.22, cacheWrite: 0 })
+    expect(merged.efforts).toEqual(["low", "high"])
+  })
+
+  test("injects strict gateway routing when content-type header is absent", async () => {
+    const prepared = await _test.prepareRequest(
+      "https://ai-gateway.vercel.sh/v1/responses",
+      { method: "POST", body: JSON.stringify({ model: "zai/glm-5.4", input: "hi" }) },
+      "vck_test",
+      { strictTokenPass: true },
+    )
+    expect(prepared.headers.get("content-type")).toBe("application/json")
+    expect(JSON.parse(prepared.body).providerOptions.gateway.only).toEqual(["token-pass"])
+  })
 })
 
 describe("VercelTokenPassAuthPlugin", () => {

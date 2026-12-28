@@ -9,6 +9,7 @@ Magpie and OpenCode provider plugin for **Vercel Token Pass** (`vercel-token-pas
   - **Monthly Token Pass allowance** (`token_pass.granted` / `token_pass.remaining`, reset countdown) for both Token Pass ($5/mo) and Token Pass Plus ($20/mo)
   - **AI Gateway credits** balance as an informational aside when present
 - **OpenResponses (`/v1/responses`) wire protocol**: routes all 9 official Token Pass featured models via `@ai-sdk/openai` (`POST /v1/responses`) instead of `/v1/chat/completions`, with per-model reasoning effort variants (`low` / `medium` / `high` / `xhigh` / `max`) and live metadata enrichment from `GET /v1/models`.
+- **Reasoning effort pass-through**: reads Magpie's `x-magpie-effort` header and maps it to OpenResponses `reasoning.effort` while preserving any other reasoning options in the request body.
 - **Strict Token Pass routing by default**: injects `providerOptions.gateway.only = ["token-pass"]` so standard AI Gateway keys never silently fall back to paid AI Gateway credit balance on 5h/monthly exhaustion or upstream errors. Toggle **Allow fallback to AI Gateway credits** in Magpie if you want automatic failover.
 - **Featured models only** (no `-fast` variants that bill outside Token Pass):
   - `moonshotai/kimi-k3`

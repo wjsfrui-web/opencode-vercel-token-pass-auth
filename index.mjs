@@ -5,6 +5,8 @@ const DEFAULT_BASE_URL = "https://ai-gateway.vercel.sh/v1"
 const RESPONSES_NPM = "@ai-sdk/openai"
 const REQUEST_TIMEOUT_MS = 20_000
 const FALLBACK_OPTION = "allowCreditFallback"
+const EFFORT_HEADER = "x-magpie-effort"
+const VALID_EFFORTS = new Set(["none", "minimal", "low", "medium", "high", "xhigh", "max"])
 
 const SIGNED_OUT = "Vercel API key was rejected; sign in again."
 
@@ -218,7 +220,8 @@ function perTokenToPerMillion(raw, fallback = 0) {
 
 function extractEfforts(entry, fallback) {
   const opts = Array.isArray(entry?.reasoning_options) ? entry.reasoning_options : []
-  const effortOpt = opts.find((o) => o?.type === "effort" && Array.isArray(o.values) && o.values.length > 0)
+  const list = Array.isArray(opts) ? opts : [opts]
+  const effortOpt = list.find((o) => o?.type === "effort" && Array.isArray(o.values) && o.values.length > 0)
   if (effortOpt) {
     const vals = effortOpt.values.filter((v) => typeof v === "string" && v.trim()).map((v) => v.trim())
     if (vals.length > 0) return vals
@@ -250,16 +253,6 @@ function mergeCatalogEntry(seed, entry) {
   const reasoning = tags.length > 0 ? tags.includes("reasoning") || seed.reasoning : seed.reasoning
   const efforts = extractEfforts(entry, seed.efforts)
 
-  const pricing = entry.pricing && typeof entry.pricing === "object" ? entry.pricing : null
-  const cost = pricing
-    ? {
-        input: perTokenToPerMillion(pricing.input, seed.cost.input),
-        output: perTokenToPerMillion(pricing.output, seed.cost.output),
-        cacheRead: perTokenToPerMillion(pricing.input_cache_read, seed.cost.cacheRead),
-        cacheWrite: perTokenToPerMillion(pricing.input_cache_write, seed.cost.cacheWrite),
-      }
-    : seed.cost
-
   const releaseDate =
     typeof entry.released === "number" && Number.isFinite(entry.released) && entry.released > 0
       ? new Date(entry.released * 1000).toISOString().slice(0, 10)
@@ -274,7 +267,7 @@ function mergeCatalogEntry(seed, entry) {
     reasoning,
     efforts,
     modalities,
-    cost,
+    cost: seed.cost,
     releaseDate,
   }
 }
@@ -479,49 +472,69 @@ async function prepareRequest(input, init, token, { strictTokenPass = true } = {
   const req = input instanceof Request ? input : null
   const url = req ? req.url : input instanceof URL ? input.href : String(input)
   const method = (init?.method ?? req?.method ?? "POST").toUpperCase()
-  const headers = new Headers(init?.headers ?? req?.headers)
+  const headers = new Headers(req?.headers)
+  if (init?.headers) {
+    new Headers(init.headers).forEach((value, key) => headers.set(key, value))
+  }
+
+  const headerEffort = (headers.get(EFFORT_HEADER) ?? "").trim().toLowerCase()
+  headers.delete(EFFORT_HEADER)
 
   headers.delete("x-api-key")
   headers.set("authorization", `Bearer ${token}`)
 
-  let body = init?.body
+  let body = init?.body !== undefined ? init.body : req && method !== "GET" && method !== "HEAD" ? await req.clone().text() : undefined
   if (body === undefined && req && method !== "GET" && method !== "HEAD") {
     body = await req.clone().arrayBuffer()
   }
 
-  const ct = (headers.get("content-type") ?? "").toLowerCase()
-  if (strictTokenPass && method === "POST" && ct.includes("application/json") && body !== undefined && body !== null) {
-    let text
-    if (typeof body === "string") text = body
-    else if (body instanceof ArrayBuffer) text = new TextDecoder().decode(body)
-    else if (ArrayBuffer.isView(body)) text = new TextDecoder().decode(body)
+  if (method === "POST" && (strictTokenPass || headerEffort) && body !== undefined && body !== null) {
+    let text = typeof body === "string" ? body : body instanceof ArrayBuffer ? new TextDecoder().decode(body) : ArrayBuffer.isView(body) ? new TextDecoder().decode(body) : ""
 
     if (typeof text === "string" && text.trim().startsWith("{")) {
       try {
         const parsed = JSON.parse(text)
         if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
-          const existingPo =
-            parsed.providerOptions && typeof parsed.providerOptions === "object" && !Array.isArray(parsed.providerOptions)
-              ? parsed.providerOptions
-              : {}
-          const existingGw =
-            existingPo.gateway && typeof existingPo.gateway === "object" && !Array.isArray(existingPo.gateway)
-              ? existingPo.gateway
-              : {}
-          const hasExplicitRouting =
-            (Array.isArray(existingGw.only) && existingGw.only.length > 0) ||
-            (Array.isArray(existingGw.order) && existingGw.order.length > 0)
+          let changed = false
 
-          if (!hasExplicitRouting) {
-            parsed.providerOptions = {
-              ...existingPo,
-              gateway: {
-                ...existingGw,
-                only: ["token-pass"],
-              },
+          if (headerEffort && VALID_EFFORTS.has(headerEffort)) {
+            const existingReasoning =
+              parsed.reasoning && typeof parsed.reasoning === "object" && !Array.isArray(parsed.reasoning) ? parsed.reasoning : {}
+            if (existingReasoning.effort !== headerEffort) {
+              parsed.reasoning = { ...existingReasoning, effort: headerEffort }
+              changed = true
             }
+          }
+
+          if (strictTokenPass) {
+            const existingPo =
+              parsed.providerOptions && typeof parsed.providerOptions === "object" && !Array.isArray(parsed.providerOptions)
+                ? parsed.providerOptions
+                : {}
+            const existingGw =
+              existingPo.gateway && typeof existingPo.gateway === "object" && !Array.isArray(existingPo.gateway)
+                ? existingPo.gateway
+                : {}
+            const hasExplicitRouting =
+              (Array.isArray(existingGw.only) && existingGw.only.length > 0) ||
+              (Array.isArray(existingGw.order) && existingGw.order.length > 0)
+
+            if (!hasExplicitRouting) {
+              parsed.providerOptions = {
+                ...existingPo,
+                gateway: {
+                  ...existingGw,
+                  only: ["token-pass"],
+                },
+              }
+              changed = true
+            }
+          }
+
+          if (changed) {
             body = JSON.stringify(parsed)
             headers.delete("content-length")
+            if (!headers.get("content-type")) headers.set("content-type", "application/json")
           }
         }
       } catch {}
@@ -713,4 +726,5 @@ export const _test = {
   parseCreditsResponse,
   mergeCatalogEntry,
   prepareRequest,
+  extractEfforts,
 }
